@@ -155,9 +155,18 @@ def get_ai_response(query: str, history: list[dict] = None, config: dict = None,
             "file_name": d.metadata.get("file_name"),
             "section": d.metadata.get("section"),
             "score": d.metadata.get("score"),
+            # 문서 상세(참고 이미지) 표시용 메타 — enriched 청크 메타에서 그대로 노출
+            "project_name": d.metadata.get("project_name"),
+            "agency": d.metadata.get("agency"),
+            "budget_amount": d.metadata.get("budget_amount"),
+            "announcement_date": d.metadata.get("announcement_date"),
+            "bid_end": d.metadata.get("bid_end"),
+            "chunk_index": d.metadata.get("chunk_index"),
+            "content": d.page_content,   # 그 청크 본문(문서 클릭 시 표시)
         }
         for d in docs
     ]
+
     retrieved_chunks = [d.page_content for d in docs]
     elapsed_sec = round(time.time() - start, 2)
 
