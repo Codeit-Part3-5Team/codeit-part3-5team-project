@@ -1,10 +1,45 @@
 import { useState } from "react";
 import { useChat } from "./useChat";
-import { theme } from "./theme";
+
+// 새 디자인(Tailwind) 적용 화면. 기능(상태·API·localStorage)은 useChat 훅에서 그대로 가져와 연결한다.
+// 색·폰트·Tailwind는 public/index.html에서 주입한다(디자인 값 변경은 그쪽에서).
+
+// 답변 본문에 섞여 나오는 [출처: ...] 표기 제거(출처는 아래 참고 문서에서 별도 표시하므로 중복)
+function stripSourceTags(text) {
+  if (!text) return text;
+  return text.replace(/\[출처:[^\]]*\]/g, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// 예산 숫자를 읽기 좋게(원 단위 콤마)
+function formatBudget(v) {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isNaN(n) ? String(v) : n.toLocaleString("ko-KR") + "원";
+}
+
+// 검색된 청크(sources)를 doc_id 단위로 묶는다. 같은 문서의 여러 청크를 한 문서로 표시하기 위함.
+function groupByDoc(sources) {
+  const map = new Map();
+  (sources || []).forEach((src) => {
+    const key = src.doc_id || src.file_name;
+    if (!map.has(key)) {
+      map.set(key, {
+        doc_id: src.doc_id,
+        file_name: src.file_name,
+        project_name: src.project_name,
+        agency: src.agency,
+        budget_amount: src.budget_amount,
+        announcement_date: src.announcement_date,
+        bid_end: src.bid_end,
+        chunks: [],
+      });
+    }
+    map.get(key).chunks.push({ section: src.section, content: src.content });
+  });
+  return Array.from(map.values());
+}
 
 function App() {
-  // 채팅 기능은 useChat 훅에서 가져옴 (상태·API호출·localStorage 등)
-  // 화면을 바꿔도 이 훅에서 받아쓰기만 하면 기능이 그대로 연결됨
   const {
     messages,
     input, setInput,
@@ -16,192 +51,253 @@ function App() {
     handleKeyDown,
   } = useChat();
 
-  // 사이드바 열림/닫힘은 순수 화면 상태라 App에 둠
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-
-  // 색·폰트는 theme에서 가져옴 (바꾸려면 theme.js만 수정)
-  const c = theme.colors;
+  // 어떤 답변의 어떤 문서를 펼쳤는지: `${메시지idx}-${문서idx}` 형태로 저장
+  const [openDoc, setOpenDoc] = useState(null);
 
   return (
-    <div style={{ display: "flex", height: "100vh", background: c.bg, fontFamily: theme.font.family }}>
+    <div className="bg-background text-on-surface min-h-screen flex overflow-hidden">
 
-      {/* 사이드바 */}
-      {sidebarOpen && (
-        <div style={{ width: "260px", background: c.sidebar, display: "flex", flexDirection: "column", padding: "16px", gap: "8px" }}>
-
-          {/* 사이드바 토글 버튼 */}
-          <button
-            onClick={() => setSidebarOpen(false)}
-            style={{ alignSelf: "flex-end", background: "transparent", border: `1px solid ${c.border}`, color: "#fff", borderRadius: "6px", padding: "6px 10px", cursor: "pointer", marginBottom: "8px" }}
-          >
-            ☰
-          </button>
-
-          {/* New Chat 버튼 */}
+      {/* ── 사이드바 ── */}
+      <aside className="bg-surface-container-low w-[280px] h-screen fixed left-0 top-0 border-r border-outline-variant flex flex-col z-50 hidden md:flex">
+        <div className="p-6">
           <button
             onClick={startNewChat}
-            style={{ background: c.sidebarItem, border: `1px solid ${c.border}`, color: "#fff", borderRadius: "8px", padding: "10px 14px", cursor: "pointer", textAlign: "left" }}
+            className="w-full py-3.5 bg-primary text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all"
           >
-            + New Chat
+            <span className="material-symbols-outlined text-xl">add</span>
+            New Chat
           </button>
+        </div>
 
-          <div style={{ marginTop: "8px" }}>
-            <div style={{ color: c.textSub, fontSize: "12px", marginBottom: "4px" }}>대화 이력 제한</div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <input
-                type="range"
-                min="1"
-                max="20"
-                value={maxHistory}
-                onChange={(e) => setMaxHistory(Number(e.target.value))}
-                style={{ flex: 1 }}
-              />
-              <span style={{ color: "#fff", fontSize: "13px", minWidth: "30px" }}>{maxHistory}개</span>
-            </div>
+        {/* 대화 이력 제한 슬라이더 (maxHistory) */}
+        <div className="px-6 pb-2">
+          <p className="text-[11px] font-medium text-on-surface-variant uppercase tracking-widest mb-2">대화 이력 제한</p>
+          <div className="flex items-center gap-3">
+            <input
+              type="range" min="1" max="20" value={maxHistory}
+              onChange={(e) => setMaxHistory(Number(e.target.value))}
+              className="flex-1"
+            />
+            <span className="text-xs font-bold text-on-surface min-w-[34px] text-right">{maxHistory}개</span>
           </div>
+        </div>
 
-          {/* 하단 사용자 정보 */}
-          <div style={{ marginTop: "auto", background: c.sidebarItem, border: `1px solid ${c.border}`, borderRadius: "8px", padding: "10px 14px", display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: "#555", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "14px" }}>
-              👤
+        <div className="flex-1 px-4 flex flex-col justify-center items-center text-center opacity-40">
+          <span className="material-symbols-outlined text-4xl mb-3 text-outline">forum</span>
+          <p className="text-xs font-medium text-on-surface-variant uppercase tracking-widest">Chat History</p>
+          <p className="text-[11px] mt-2 text-outline px-8 leading-relaxed">Your recent RFP analyses will appear here.</p>
+        </div>
+
+        <div className="p-6 border-t border-outline-variant/30">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-surface-container-highest flex items-center justify-center">
+              <span className="material-symbols-outlined text-primary">auto_awesome</span>
             </div>
             <div>
-              <div style={{ color: c.textSub, fontSize: "12px" }}>Welcome back,</div>
-              <div style={{ color: "#fff", fontSize: "14px", fontWeight: "bold" }}>User</div>
+              <p className="text-xs font-bold text-on-surface">RFPilot</p>
             </div>
           </div>
         </div>
-      )}
+      </aside>
 
-      {/* 메인 채팅 영역 */}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+      {/* ── 메인 ── */}
+      <main className="flex-1 flex flex-col h-screen md:ml-[280px] bg-background relative overflow-hidden">
 
-        {/* 상단 헤더 */}
-        <div style={{ display: "flex", alignItems: "center", padding: "12px 20px", background: c.surface, borderBottom: `1px solid ${c.borderLight}` }}>
-          {/* 사이드바 닫혀있을 때 토글 버튼 */}
-          {!sidebarOpen && (
-            <button
-              onClick={() => setSidebarOpen(true)}
-              style={{ background: "transparent", border: "none", fontSize: "20px", cursor: "pointer" }}
-            >
-              ☰
+        {/* 헤더 */}
+        <header className="pt-12 px-12 pb-6">
+          <div className="flex items-end justify-between mb-10">
+            <div>
+              <h1 className="text-4xl font-black text-on-surface tracking-tight mb-2">RFPilot</h1>
+              <p className="text-sm text-on-surface-variant max-w-2xl">RFP 문서에서 핵심 요구조건·대상기관·예산·제출방식을 빠르게 찾아드립니다. 궁금한 내용을 물어보세요.</p>
+            </div>
+            <div className="flex gap-2">
+              <button className="p-2.5 text-on-surface-variant hover:bg-surface-container rounded-xl transition-all border border-transparent hover:border-outline-variant">
+                <span className="material-symbols-outlined">notifications</span>
+              </button>
+              <button className="p-2.5 text-on-surface-variant hover:bg-surface-container rounded-xl transition-all border border-transparent hover:border-outline-variant">
+                <span className="material-symbols-outlined">more_vert</span>
+              </button>
+            </div>
+          </div>
+          <nav className="flex border-b border-outline-variant/30 gap-10">
+            <button className="pb-4 active-tab-indicator text-primary font-bold text-sm flex items-center gap-2">
+              <span className="material-symbols-outlined text-sm">chat_bubble</span>
+              Chat Terminal
             </button>
-          )}
-        </div>
+            <button className="pb-4 text-on-surface-variant hover:text-on-surface transition-colors font-medium text-sm flex items-center gap-2">
+              <span className="material-symbols-outlined text-sm">lab_research</span>
+              Deep Analytics
+            </button>
+            <button className="pb-4 text-on-surface-variant hover:text-on-surface transition-colors font-medium text-sm flex items-center gap-2">
+              <span className="material-symbols-outlined text-sm">folder_managed</span>
+              Knowledge Base
+            </button>
+          </nav>
+        </header>
 
-        {/* 대화 내역 영역 */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "20px 40px", display: "flex", flexDirection: "column", gap: "16px" }}>
-          {messages.map((msg, idx) => (
-            <div
-              key={idx}
-              style={{ display: "flex", justifyContent: msg.role === "user" ? "flex-end" : "flex-start", alignItems: "flex-end", gap: "8px" }}
-            >
-              {/* 봇 아바타 */}
-              {msg.role === "bot" && (
-                <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: c.botAvatar, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "16px" }}>
-                  🤖
-                </div>
-              )}
+        {/* 채팅 워크스페이스 */}
+        <section className="flex-1 flex flex-col overflow-hidden px-12">
 
-              {/* 메시지 말풍선 */}
-              <div
-                style={{
-                  maxWidth: "60%",
-                  padding: "12px 16px",
-                  borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
-                  background: c.surface,
-                  border: msg.role === "user" ? `1px solid #ddd` : "none",
-                  borderLeft: msg.role === "bot" ? `3px solid ${c.primary}` : "none",
-                  fontSize: "14px",
-                  lineHeight: "1.5",
-                  color: c.textMain,
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-                }}
-              >
-                {msg.content}
+          {/* 입력창 (상단) */}
+          <div className="py-6">
+            <div className="relative group">
+              <div className="relative bg-white border border-outline-variant/50 rounded-[20px] flex items-center px-6 py-4 shadow-soft transition-all focus-within:border-primary focus-within:shadow-xl focus-within:shadow-primary/5">
+                <span className="material-symbols-outlined text-on-surface-variant mr-3">search</span>
+                <input
+                  className="flex-1 bg-transparent border-none focus:ring-0 text-sm py-1 placeholder:text-outline"
+                  placeholder="RFP 문서에 대해 무엇이든 물어보세요..."
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                />
+                <button
+                  onClick={sendMessage}
+                  disabled={loading}
+                  className="bg-primary text-white p-2 rounded-lg hover:bg-primary-container transition-all flex items-center justify-center disabled:opacity-40"
+                >
+                  <span className="material-symbols-outlined">arrow_upward</span>
+                </button>
+              </div>
+            </div>
+          </div>
 
-                {/* 응답 시간 표시 (elapsed_sec). 0초도 표시되도록 != null 사용 */}
-                {msg.elapsed != null && (
-                  <div style={{ fontSize: "11px", color: c.textSub, marginTop: "6px" }}>
-                    🕒 {msg.elapsed}초
+          {/* 대화 내역 */}
+          <div className="flex-1 overflow-y-auto chat-container-scroll space-y-8 pb-12 pt-4">
+            {/* messages를 turn(질문+답변) 쌍으로 묶어 최신 턴이 위로 오도록 재정렬(쌍 안 순서는 유지).
+                응답 대기 중이면 최신 질문 바로 아래에 로딩을 끼워넣는다. */}
+            {(() => {
+              const ordered = [];
+              for (let i = 0; i < messages.length; i += 2) {
+                const turn = [i, i + 1].filter((n) => n < messages.length);
+                ordered.push(turn);
+              }
+              ordered.reverse();
+              const items = [];
+              ordered.forEach((turn, ti) => {
+                turn.forEach((idx) => items.push({ msg: messages[idx], idx }));
+                if (ti === 0 && loading && turn.length === 1) items.push({ loadingMarker: true });
+              });
+              return items;
+            })().map((item) => {
+              if (item.loadingMarker) {
+                return (
+                  <div key="loading" className="flex gap-5 items-start max-w-4xl">
+                    <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center shrink-0 shadow-lg shadow-primary/20">
+                      <span className="material-symbols-outlined text-white text-xl">smart_toy</span>
+                    </div>
+                    <div className="bg-white border border-outline-variant/50 rounded-2xl px-5 py-4 shadow-soft text-sm text-on-surface-variant">
+                      분석 중...
+                    </div>
                   </div>
-                )}
-
-                {/* 출처 표시 (봇 메시지 + sources 있을 때만) — 시간 블록과 형제 */}
-                {msg.role === "bot" && msg.sources && msg.sources.length > 0 && (
-                  <div style={{ marginTop: "8px" }}>
-                    {/* 클릭하면 펼침/접힘 토글 (이미 열린 거 누르면 닫힘) */}
-                    <div
-                      onClick={() => setOpenSources(openSources === idx ? null : idx)}
-                      style={{ fontSize: "12px", color: c.primary, cursor: "pointer", userSelect: "none" }}
-                    >
-                      📎 출처 {msg.sources.length}개 {openSources === idx ? "▲" : "▼"}
+                );
+              }
+              const { msg, idx } = item;
+              if (msg.role === "user") {
+                /* 유저 질문 */
+                return (
+                  <div key={idx} className="flex gap-5 items-start max-w-4xl">
+                    <div className="w-9 h-9 rounded-xl bg-on-surface flex items-center justify-center shrink-0 shadow-sm">
+                      <span className="material-symbols-outlined text-white text-xl">person</span>
+                    </div>
+                    <div className="bg-surface-container-low border border-outline-variant/20 rounded-2xl px-5 py-4 shadow-sm">
+                      <p className="text-sm font-medium text-on-surface leading-relaxed whitespace-pre-wrap">{msg.content}</p>
+                    </div>
+                  </div>
+                );
+              }
+              /* 봇 응답 */
+              const docs = groupByDoc(msg.sources);
+              return (
+                <div key={idx} className="flex gap-5 items-start max-w-4xl">
+                  <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center shrink-0 shadow-lg shadow-primary/20">
+                    <span className="material-symbols-outlined text-white text-xl">smart_toy</span>
+                  </div>
+                  <div className="flex-1 space-y-4">
+                    {/* 메타(응답 시간 · 문서 개수) */}
+                    <div className="flex items-center gap-4 py-1">
+                      {msg.elapsed != null && (
+                        <div className="flex items-center gap-1.5 text-primary">
+                          <span className="material-symbols-outlined text-[16px]">speed</span>
+                          <span className="text-[11px] font-bold uppercase tracking-wider">응답 시간: {msg.elapsed}초</span>
+                        </div>
+                      )}
+                      {docs.length > 0 && (
+                        <>
+                          <div className="h-1 w-1 rounded-full bg-outline-variant"></div>
+                          <div className="flex items-center gap-1.5 text-on-surface-variant">
+                            <span className="material-symbols-outlined text-[16px]">article</span>
+                            <span className="text-[11px] font-bold uppercase tracking-wider">문서 {docs.length}건 참고</span>
+                          </div>
+                        </>
+                      )}
                     </div>
 
-                    {/* 펼쳐졌을 때만 출처 목록 + 청크 표시 */}
-                    {openSources === idx && (
-                      <div style={{ marginTop: "6px", padding: "8px", background: c.surfaceAlt, borderRadius: "8px", fontSize: "12px", color: c.textSource }}>
-                        {/* 출처 목록: 문서ID / 페이지 / 점수 */}
-                        {msg.sources.map((src, i) => (
-                          <div key={i} style={{ marginBottom: "4px" }}>
-                            • {src.file_name} ({src.section}) · score {src.score}
-                          </div>
-                        ))}
+                    {/* 응답 카드 */}
+                    <div className="bg-white border border-outline-variant/50 rounded-2xl p-6 shadow-soft relative">
+                      <p className="text-[15px] text-on-surface leading-loose whitespace-pre-wrap">{stripSourceTags(msg.content)}</p>
 
-                        {/* 검색된 청크 본문 */}
-                        {msg.chunks && msg.chunks.length > 0 && (
-                          <div style={{ marginTop: "8px", borderTop: `1px solid ${c.borderLight}`, paddingTop: "8px" }}>
-                            <div style={{ fontWeight: "bold", marginBottom: "4px" }}>검색된 내용</div>
-                            {msg.chunks.map((chunk, i) => (
-                              <div key={i} style={{ marginBottom: "4px", lineHeight: "1.4" }}>{chunk}</div>
-                            ))}
+                      {/* 참고 문서: 답변과 구분되게 작고 흐린 글씨로 상시 표시. 클릭 시 상세(메타+청크) 펼침 */}
+                      {docs.length > 0 && (
+                        <div className="mt-5 pt-4 border-t border-outline-variant/20">
+                          <div className="flex items-center gap-1.5 text-[11px] text-on-surface-variant mb-2">
+                            <span className="material-symbols-outlined text-[15px]">description</span>
+                            <span className="font-semibold">참고 문서 {docs.length}건</span>
                           </div>
-                        )}
-                      </div>
-                    )}
+                          <div className="space-y-2">
+                            {docs.map((doc, di) => {
+                              const key = `${idx}-${di}`;
+                              const isOpen = openDoc === key;
+                              return (
+                                <div key={di} className="border border-outline-variant/40 rounded-xl overflow-hidden">
+                                  {/* 문서 헤더(클릭 시 상세 토글) */}
+                                  <button
+                                    onClick={() => setOpenDoc(isOpen ? null : key)}
+                                    className="w-full text-left px-4 py-2.5 bg-surface-container-low hover:bg-surface-container transition-colors flex items-center justify-between gap-2"
+                                  >
+                                    <span className="text-[12px] font-medium text-on-surface-variant truncate">
+                                      {doc.project_name || doc.file_name || doc.doc_id}
+                                    </span>
+                                    <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">
+                                      {isOpen ? "expand_less" : "expand_more"}
+                                    </span>
+                                  </button>
+
+                                  {/* 문서 상세: 메타데이터(1회) + 검색된 청크들(섹션별) */}
+                                  {isOpen && (
+                                    <div className="px-4 py-3 bg-white text-xs text-on-surface-variant space-y-3">
+                                      {/* 메타데이터 */}
+                                      <div className="grid grid-cols-1 gap-1">
+                                        {doc.agency && <div><span className="font-bold text-on-surface">발주기관</span> · {doc.agency}</div>}
+                                        {formatBudget(doc.budget_amount) && <div><span className="font-bold text-on-surface">예산</span> · {formatBudget(doc.budget_amount)}</div>}
+                                        {doc.announcement_date && <div><span className="font-bold text-on-surface">공개일</span> · {doc.announcement_date}</div>}
+                                        {doc.bid_end && <div><span className="font-bold text-on-surface">입찰 마감</span> · {doc.bid_end}</div>}
+                                        <div><span className="font-bold text-on-surface">파일</span> · {doc.file_name}</div>
+                                      </div>
+                                      {/* 검색된 청크(섹션별) */}
+                                      <div className="pt-2 border-t border-outline-variant/20 space-y-3">
+                                        {doc.chunks.map((ch, ci) => (
+                                          <div key={ci}>
+                                            {ch.section && <div className="font-bold text-on-surface mb-1">[{ch.section}]</div>}
+                                            <div className="whitespace-pre-wrap leading-relaxed text-on-surface">{ch.content}</div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
-
-              {/* 유저 아바타 */}
-              {msg.role === "user" && (
-                <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: c.userAvatar, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "16px" }}>
-                  👤
                 </div>
-              )}
-            </div>
-          ))}
-
-          {/* 응답 대기 중 표시 */}
-          {loading && (
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <div style={{ width: "32px", height: "32px", borderRadius: "50%", background: c.botAvatar, display: "flex", alignItems: "center", justifyContent: "center" }}>🤖</div>
-              <div style={{ padding: "12px 16px", background: c.surface, borderRadius: "16px", fontSize: "14px", color: c.textSub }}>입력 중...</div>
-            </div>
-          )}
-        </div>
-
-        {/* 입력창 영역 */}
-        <div style={{ padding: "16px 40px", background: c.surface, borderTop: `1px solid ${c.borderLight}` }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", background: c.inputBg, border: `1px solid ${c.borderLight}`, borderRadius: "12px", padding: "8px 16px" }}>
-            <input
-              style={{ flex: 1, border: "none", background: "transparent", outline: "none", fontSize: "14px", color: c.textMain }}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Type a new message here"
-            />
-            {/* 전송 버튼 */}
-            <button
-              onClick={sendMessage}
-              disabled={loading}
-              style={{ background: "transparent", border: "none", cursor: "pointer", fontSize: "18px", color: loading ? "#ccc" : c.textMain }}
-            >
-              ▷
-            </button>
+              );
+            })}
           </div>
-        </div>
-      </div>
+        </section>
+      </main>
     </div>
   );
 }
