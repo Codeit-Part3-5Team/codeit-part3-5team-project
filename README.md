@@ -166,24 +166,35 @@ pip install -e .
 # 1) 원본 재파싱 (HWP/PDF 100건 → canonical 본문)
 python data_processing/build_parsed_v2.py
 
-# 2) PII 마스킹 검증 (3단계 누출 검사, PASS/FAIL 판정)
-python evaluation/scan_3stage.py
+# 2) 마스킹본 수령 (드라이브 → data/processed/masked_documents_v3.json)
+#    마스킹 적용 산출물은 드라이브에서 수령 (적용 스크립트는 리포 미포함)
 
-# 3) 마스킹 매니페스트 생성 (검증 결과 증명)
-python evaluation/build_manifest.py
-
-# 4) 청킹 (표 추출 v2 + tiktoken 기반)
+# 3) 청킹 (표 추출 v2 + tiktoken 기반, 입력=마스킹본)
 python data_processing/build_chunks.py
 
-# 5) 청크 품질 게이트 (중복/과세분화/PUA/토큰)
+# 4) 청크 품질 게이트 (중복/과세분화/PUA/토큰)
 python evaluation/check_chunks.py
 
-# 6) 골든셋 빌드 (검색·생성 평가용)
+# 5) enriched 청크 수령 (드라이브 → data/processed/)
+#    청크 + doc_metadata 조인 산출물. 이후 단계(마스킹 검증/골든셋)의 입력
+
+# 6) PII 마스킹 검증 (3단계 누출 검사, PASS/FAIL 판정) — enriched 청크 필요
+python evaluation/scan_3stage.py
+
+# 7) 마스킹 매니페스트 생성 (검증 결과 증명) — enriched 청크 필요
+python evaluation/build_manifest.py
+
+# 8) 골든셋 빌드 (검색·생성 평가용) — enriched 청크 필요
 python evaluation/build_golden_dataset_v3.py
 
-# 7) 라우트 C 의무항목 추출 채점 (V5 blind gold, 8문서 전수)
-#    주의: gold(v5_gold_questions.json)는 NDA — 드라이브에서 수령 후 실행
+# 9) V5 골든셋 무결성 검사 (하드 12축, 재청킹 시 깨짐 자동 감지)
+python evaluation/verify_golden_v5.py
+
+# 10) 라우트 C 의무항목 추출 채점 (V5 blind gold, 8문서 전수)
+#    gold 관계: v5_gold_labels.json(SSOT) → make_v5_loader.py → v5_gold_questions.json
+#    주의: gold는 NDA — 드라이브에서 수령하거나 로더로 생성 후 실행
 #    V5 정식 채점 결과: macro Coverage 0.886 / Precision 0.286 / Review burden 9.7% (8문서 전수)
+python make_v5_loader.py
 python evaluation/run_v5_scoring.py --snapshot
 #    스모크(단일 문서): python evaluation/run_v5_scoring.py --doc=DOC_061
 
@@ -229,7 +240,8 @@ NDA 데이터는 리포에 포함되지 않습니다(.gitignore). 드라이브(D
 | 원본 데이터 | `data/raw/` | HWP/PDF 원본 100건 |
 | 파싱본문 | `data/processed/` | canonical 본문 (parsed_documents_v2.json) |
 | 마스킹본 | `data/processed/` | PII 마스킹 적용본 (masked_documents_v3.json) |
-| 청크 | `data/processed/` | 청크 JSON (chunks_v1.json) |
+| 청크 | `data/processed/` | 청크 JSON (chunks_v1_0622_PASS.json) |
+| enriched 청크 | `data/processed/` | 청크 + doc_metadata 조인 (마스킹 검증·골든셋 입력) |
 | 골든셋 | `data/processed/` | 라벨 (v5_gold_labels.json 등) |
 | 추출캐시 | `data/eval_cache/extractions/` | 문서별 추출 결과 |
 | 평가결과 | `evaluation/reports/` | 채점 스냅샷 |
@@ -244,14 +256,18 @@ NDA 데이터는 리포에 포함되지 않습니다(.gitignore). 드라이브(D
 ```
 파싱(build_parsed_v2)
    → 마스킹본(masked_documents_v3, 드라이브 수령)
-      → 마스킹 검증(scan_3stage) / 매니페스트(build_manifest)
       → 청킹(build_chunks) → 청크 게이트(check_chunks)
-         → 골든셋(build_golden_dataset_v3)
-            → 라우트 C 채점(run_v5_scoring)  ← gold 필요
+         → enriched 청크(드라이브 수령. 청크 + doc_metadata 조인)
+            → 마스킹 검증(scan_3stage) / 매니페스트(build_manifest)  ← enriched 필요
+            → 골든셋(build_golden_dataset_v3)  ← enriched 필요
+               → 골든 무결성 게이트(verify_golden_v5)
+                  → 라우트 C 채점(run_v5_scoring)  ← gold 필요
 ```
 
 - 청킹(build_chunks)은 마스킹본(masked_documents_v3.json)을 입력으로 읽습니다. 드라이브에서 받아 `data/processed/`에 두면 됩니다.
-- 라우트 C 채점은 청크 + gold(v5_gold_questions.json)가 필요합니다. gold는 `make_v5_loader.py`로 생성하거나 드라이브에서 수령합니다.
+- 마스킹 검증(scan_3stage)·매니페스트(build_manifest)는 3단계 검증의 마지막 스테이지로 enriched 청크를 입력으로 읽으므로, 청킹·enrich 이후에 실행해야 합니다.
+- 골든셋 빌드도 enriched 청크를 입력으로 사용합니다.
+- 라우트 C 채점은 청크 + gold가 필요합니다. gold 관계: v5_gold_labels.json(SSOT) → `make_v5_loader.py` → v5_gold_questions.json.
 
 ---
 
@@ -271,6 +287,7 @@ NDA 데이터는 리포에 포함되지 않습니다(.gitignore). 드라이브(D
 | 한글 파일이 깨진 채 저장됨 | PowerShell Get-Content/Set-Content가 CP949로 처리 | Python io.open(encoding="utf-8")로 읽고 쓰기 |
 | 콘솔에서 한글·기호가 깨져 보임 | 콘솔 출력 인코딩이 CP949 | PYTHONIOENCODING=utf-8 설정 후 실행 |
 | build_chunks 실행 시 입력 파일 없음 | 마스킹본이 data/processed/에 없음 | 드라이브에서 masked_documents_v3.json 수령 후 배치 |
+| scan_3stage/build_manifest/골든셋 빌드 에러 | enriched 청크가 data/processed/에 없음 | 드라이브에서 enriched 청크 수령 후 배치 (청킹 이후 단계) |
 | run_v5_scoring.py 실행 시 파일 없음 에러 | gold(v5_gold_questions.json)가 없음 | make_v5_loader.py로 생성하거나 드라이브 수령 |
 | 채점이 예상보다 느리고 비용이 큼 | 캐시 미스로 matcher 신규 호출 | 캐시 배치 확인. 캐시 히트 시 재호출 0 |
 
@@ -314,6 +331,7 @@ RFP 문서 내 담당자 정보는 공공 조달 절차의 공식 문의처(Poin
 | `test_masking.py` | 마스킹 회귀 테스트 (pytest 14개) |
 | `build_manifest.py` | 마스킹 검증 매니페스트 생성 |
 | `build_golden_dataset_v3.py` | 골든셋 라벨 정합성 검증·빌드 |
+| `verify_golden_v5.py` | V5 골든셋 무결성 검사 (하드 12축, 재청킹 시 깨짐 자동 감지) |
 | `check_chunks.py` | 청크 품질 게이트 (중복/과세분화/PUA/토큰) |
 | `run_v5_scoring.py` | 라우트 C 의무항목 추출 채점 (V5 blind gold) |
 
