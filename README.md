@@ -177,7 +177,7 @@ python data_processing/build_chunks.py
 # 4) 청크 품질 게이트 (중복/과세분화/PUA/토큰)
 python evaluation/check_chunks.py
 
-# 5) enriched 청크 수령 (드라이브 → data/processed/)
+# 5) enriched 청크 수령 (드라이브 → data/processed/chunks_v1_0622_enriched.json)
 #    청크 + doc_metadata 조인 산출물. 이후 단계(마스킹 검증/골든셋)의 입력
 
 # 6) PII 마스킹 검증 (3단계 누출 검사, PASS/FAIL 판정) — enriched 청크 필요
@@ -243,7 +243,7 @@ NDA 데이터는 리포에 포함되지 않습니다(.gitignore). 드라이브(D
 | 파싱본문 | `data/processed/` | canonical 본문 (parsed_documents_v2.json) |
 | 마스킹본 | `data/processed/` | PII 마스킹 적용본 (masked_documents_v3.json) |
 | 청크 | `data/processed/` | 청크 JSON (chunks_v1_0622_PASS.json) |
-| enriched 청크 | `data/processed/` | 청크 + doc_metadata 조인 (마스킹 검증·골든셋 입력) |
+| enriched 청크 | `data/processed/` | 청크 + doc_metadata 조인 (chunks_v1_0622_enriched.json, 마스킹 검증·골든셋 입력) |
 | 골든셋 | `data/processed/` | 라벨 (v5_gold_labels.json 등) |
 | 추출캐시 | `data/eval_cache/extractions/` | 문서별 추출 결과 |
 | 평가결과 | `evaluation/reports/` | 채점 스냅샷 |
