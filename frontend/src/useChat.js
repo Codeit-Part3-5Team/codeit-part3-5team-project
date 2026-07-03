@@ -28,35 +28,37 @@ export function useChat() {
   // 세션 ID - 탭이 열려있는 동안 유지, New Chat 시 새로 발급
   const sessionId = useRef(`session_${Date.now()}`);
 
-  // AI 응답 생성 함수 - 백엔드 /chat 호출 (dict 한방 응답 받기)
-  const sendMessage = async () => {
-    if (!input.trim()) return;
+  // 백엔드 /chat 호출 공통 처리 — 일반 질문(sendMessage)과 문서선택(selectDoc)이 함께 씀
+  // userBubble: 화면에 먼저 띄울 사용자 메시지 / query: 백엔드로 보낼 질문
+  // selectedDocId: 라우트 C 2단계에서 고른 문서 ID(일반 질문은 null)
+  const submitToBackend = async (userBubble, query, selectedDocId) => {
+    // 이전 대화이력을 백엔드 형식 [{role, content}]으로 변환(이번 질문 추가 전 상태 기준)
+    // bot → assistant로 변환. 방금 띄운 userBubble은 query로 따로 가므로 history에서 제외됨.
+    const history = messages.map((m) => ({
+      role: m.role === "bot" ? "assistant" : "user",
+      content: m.content,
+    }));
 
-    const userMessage = { role: "user", content: input };
-    setMessages((prev) => [...prev, userMessage]);
-    setInput("");
+    setMessages((prev) => [...prev, userBubble]);
     setLoading(true);
 
     try {
-      // 이전 대화이력을 백엔드 형식 [{role, content}]으로 변환
-      // 화면 messages에서 role/content만 추출 (bot → assistant로 변환)
-      // 방금 추가한 이번 질문(userMessage)은 history에서 제외 (질문은 query로 따로 감)
-      const history = messages.map((m) => ({
-        role: m.role === "bot" ? "assistant" : "user",
-        content: m.content,
-      }));
-
       const res = await fetch(`${API_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        // query(이번 질문) + history(이전 대화) + max_history(슬라이더 값) 전송
-        body: JSON.stringify({ query: input, history: history, max_history: maxHistory }),
+        // query + history + max_history + selected_doc_id(라우트 C 2단계) 전송
+        body: JSON.stringify({
+          query: query,
+          history: history,
+          max_history: maxHistory,
+          selected_doc_id: selectedDocId,
+        }),
       });
 
-      // 백엔드가 dict(JSON)를 한 번에 반환 → json()으로 파싱
       const data = await res.json();
 
-      // 봇 메시지로 추가 (answer 본문 + sources/chunks는 출처 표시용으로 함께 저장)
+      // 봇 메시지로 추가 (answer 본문 + sources/chunks + candidateDocs를 함께 저장)
+      // candidateDocs: 라우트 C 1단계 후보 문서(있으면 App.js가 선택 버튼으로 렌더)
       setMessages((prev) => [
         ...prev,
         {
@@ -65,18 +67,33 @@ export function useChat() {
           elapsed: data.elapsed_sec,
           sources: data.sources,
           chunks: data.retrieved_chunks,
+          candidateDocs: data.candidate_docs,
         },
       ]);
     } catch (e) {
-      // 에러 내용 콘솔에 출력 (디버깅용)
       console.error("에러 내용:", e);
-      setMessages((prev) => [
-        ...prev,
-        { role: "bot", content: "서버 연결 실패" },
-      ]);
+      setMessages((prev) => [...prev, { role: "bot", content: "서버 연결 실패" }]);
     } finally {
       setLoading(false);
     }
+  };
+
+  // AI 응답 생성 함수 - 입력창의 질문을 보냄(일반 질문, 문서선택 아님 → selected_doc_id=null)
+  const sendMessage = () => {
+    if (!input.trim()) return;
+    const q = input;
+    setInput("");
+    submitToBackend({ role: "user", content: q }, q, null);
+  };
+
+  // 라우트 C 2단계 - 후보 문서 클릭 시 호출. 고른 문서로 체크리스트를 요청한다.
+  // docLabel: 화면 표시용 문서명 / originalQuery: 후보를 유발한 원 질문(재전송)
+  const selectDoc = (docId, docLabel, originalQuery) => {
+    submitToBackend(
+      { role: "user", content: `📄 ${docLabel} 선택` },
+      originalQuery || docLabel,
+      docId,
+    );
   };
 
   // New Chat: 화면 초기화 + localStorage 비움 + 새 세션 ID 발급 (이전 대화와 완전히 분리)
@@ -98,6 +115,7 @@ export function useChat() {
     maxHistory, setMaxHistory,
     openSources, setOpenSources,
     sendMessage,
+    selectDoc,
     startNewChat,
     handleKeyDown,
   };

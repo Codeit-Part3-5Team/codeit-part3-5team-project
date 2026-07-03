@@ -47,6 +47,7 @@ function App() {
     maxHistory, setMaxHistory,
     openSources, setOpenSources,
     sendMessage,
+    selectDoc,
     startNewChat,
     handleKeyDown,
   } = useChat();
@@ -235,6 +236,31 @@ function App() {
                     {/* 응답 카드 */}
                     <div className="bg-white border border-outline-variant/50 rounded-2xl p-6 shadow-soft relative">
                       <p className="text-[15px] text-on-surface leading-loose whitespace-pre-wrap">{stripSourceTags(msg.content)}</p>
+
+                      {/* 라우트 C 1단계: 후보 문서 선택 버튼. 클릭 시 해당 문서로 체크리스트 요청 */}
+                      {msg.candidateDocs && msg.candidateDocs.length > 0 && (
+                        <div className="mt-5 pt-4 border-t border-outline-variant/20">
+                          <div className="flex items-center gap-1.5 text-[11px] text-on-surface-variant mb-2">
+                            <span className="material-symbols-outlined text-[15px]">checklist</span>
+                            <span className="font-semibold">체크리스트를 만들 공고 선택</span>
+                          </div>
+                          <div className="space-y-2">
+                            {msg.candidateDocs.map((c, ci) => (
+                              <button
+                                key={ci}
+                                onClick={() => selectDoc(c.doc_id, c.project_name || c.file_name || c.doc_id, messages[idx - 1]?.content)}
+                                disabled={loading}
+                                className="w-full text-left px-4 py-2.5 bg-surface-container-low hover:bg-surface-container transition-colors rounded-xl border border-outline-variant/40 flex items-center justify-between gap-2 disabled:opacity-40"
+                              >
+                                <span className="text-[12px] font-medium text-on-surface truncate">
+                                  {c.project_name || c.file_name || c.doc_id}
+                                </span>
+                                <span className="material-symbols-outlined text-[18px] text-primary shrink-0">arrow_forward</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* 참고 문서: 답변과 구분되게 작고 흐린 글씨로 상시 표시. 클릭 시 상세(메타+청크) 펼침 */}
                       {docs.length > 0 && (
