@@ -117,7 +117,7 @@ def _get_graph_app():
 # use_ollama: True면 시나리오 A(Ollama), False면 B(gpt). 평가에서 모델 비교용
 def get_ai_response(query: str, history: list[dict] = None, config: dict = None,
                     max_history: int = None, use_ollama: bool = False,
-                    selected_doc_id: str = None) -> dict:
+                    selected_doc_id: str = None, retriever_type: str = None) -> dict:
     """
     외부 진입점(서비스·평가 공통). 내부 처리는 LangGraph 오케스트레이션으로 위임한다(옵션A).
     외부 시그니처와 반환 dict(answer/sources/retrieved_chunks/elapsed_sec/tokens_used)는
@@ -129,6 +129,10 @@ def get_ai_response(query: str, history: list[dict] = None, config: dict = None,
     start = time.time()
     history = history or []
     config = config or load_config()   # config 없으면 config.yaml에서 로드
+    # 요청에 retriever_type가 있으면 config.yaml 값보다 우선 적용(웹 토글 지배).
+    # 없으면(평가·직접호출 등) 기존 config 그대로 → 후방호환. 원본 mutate 방지 위해 얕은 복사.
+    if retriever_type:
+        config = {**config, "retriever_type": retriever_type}
 
     # 대화 이력 자르기 (우선순위: 인자 max_history > config 값 > 기본 10)
     if max_history is None:
