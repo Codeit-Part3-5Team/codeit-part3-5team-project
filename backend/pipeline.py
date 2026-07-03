@@ -169,6 +169,7 @@ def get_ai_response(query: str, history: list[dict] = None, config: dict = None,
 
     retrieved_chunks = [d.page_content for d in docs]
     elapsed_sec = round(time.time() - start, 2)
+    print(f"[pipeline] 응답 시간: {elapsed_sec}초")   # 백엔드 로그에 소요시간 표기
 
     return {
         "answer": answer,
@@ -178,7 +179,11 @@ def get_ai_response(query: str, history: list[dict] = None, config: dict = None,
         "tokens_used": tokens_used,
         # self_check 결과(디버깅·평가용). 기존 5키는 그대로라 후방호환.
         "check_flags": result.get("check_flags", []),
+        # 라우트 C 2단계: 후보 문서 리스트 + 라우트 실행 상태(프론트 UI 분기용)
+        "candidate_docs": result.get("candidate_docs", []),
+        "route_status": result.get("route_status", ""),
     }
+    
 
 
 # 직접 실행 시 전체 파이프라인 테스트

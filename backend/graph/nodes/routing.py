@@ -35,6 +35,11 @@ def routing_node(state) -> dict:
     Returns:
         dict: route 필드("route_a" 또는 "route_c")
     """
+    # 문서가 이미 선택된 경우(2단계 진입): 의도 분류 없이 바로 route_c로 보낸다.
+    # (UI에서 후보 문서를 클릭 → selected_doc_id가 실려 재요청된 경우)
+    if state.get("selected_doc_id"):
+        return {"route": "route_c"}
+
     # 재구성 질문 우선, 없으면 원문 사용
     q = state.get("rewritten_question") or state["question"]
 
