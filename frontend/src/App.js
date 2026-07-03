@@ -42,13 +42,16 @@ function groupByDoc(sources) {
 function App() {
   const {
     messages,
+    sessions,
     input, setInput,
     loading,
     maxHistory, setMaxHistory,
+    retrieverType, setRetrieverType,
     openSources, setOpenSources,
     sendMessage,
     selectDoc,
     startNewChat,
+    loadSession,
     handleKeyDown,
   } = useChat();
 
@@ -75,7 +78,7 @@ function App() {
           <p className="text-[11px] font-medium text-on-surface-variant uppercase tracking-widest mb-2">대화 이력 제한</p>
           <div className="flex items-center gap-3">
             <input
-              type="range" min="1" max="20" value={maxHistory}
+              type="range" min="0" max="20" value={maxHistory}
               onChange={(e) => setMaxHistory(Number(e.target.value))}
               className="flex-1"
             />
@@ -83,10 +86,50 @@ function App() {
           </div>
         </div>
 
-        <div className="flex-1 px-4 flex flex-col justify-center items-center text-center opacity-40">
-          <span className="material-symbols-outlined text-4xl mb-3 text-outline">forum</span>
-          <p className="text-xs font-medium text-on-surface-variant uppercase tracking-widest">Chat History</p>
-          <p className="text-[11px] mt-2 text-outline px-8 leading-relaxed">Your recent RFP analyses will appear here.</p>
+        {/* 검색 방식 토글 (naive/agentic). route_a 검색에만 영향, route_c(체크리스트)는 무관. */}
+        <div className="px-6 pb-4">
+          <p className="text-[11px] font-medium text-on-surface-variant uppercase tracking-widest mb-2">검색 방식</p>
+          <div className="flex gap-1 bg-surface-container rounded-xl p-1">
+            <button
+              onClick={() => setRetrieverType("naive_rag")}
+              className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${retrieverType === "naive_rag" ? "bg-primary text-white shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}
+            >
+              naive
+            </button>
+            <button
+              onClick={() => setRetrieverType("agentic_rag")}
+              className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${retrieverType === "agentic_rag" ? "bg-primary text-white shadow-sm" : "text-on-surface-variant hover:text-on-surface"}`}
+            >
+              agentic
+            </button>
+          </div>
+          <p className="text-[11px] text-on-surface-variant mt-2 leading-relaxed">
+            {retrieverType === "naive_rag" ? "조금 더 빠른 응답 속도" : "조금 더 정확한 답변"}
+          </p>
+        </div>
+
+        {/* 지난 대화 세션 목록. New Chat/세션 전환 시 쌓인다(localStorage, 최대 20). 클릭 시 복원. */}
+        <div className="flex-1 px-4 overflow-y-auto">
+          <p className="text-[11px] font-medium text-on-surface-variant uppercase tracking-widest px-2 mb-2">Chat History</p>
+          {sessions.length === 0 ? (
+            <div className="flex flex-col justify-center items-center text-center opacity-40 mt-10">
+              <span className="material-symbols-outlined text-4xl mb-3 text-outline">forum</span>
+              <p className="text-[11px] text-outline px-8 leading-relaxed">New Chat을 누르면 지난 대화가 여기에 쌓입니다.</p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {sessions.map((ssn) => (
+                <button
+                  key={ssn.id}
+                  onClick={() => loadSession(ssn.id)}
+                  className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-surface-container transition-colors flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-[18px] text-on-surface-variant shrink-0">chat_bubble</span>
+                  <span className="text-[12px] font-medium text-on-surface truncate">{ssn.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="p-6 border-t border-outline-variant/30">
@@ -111,27 +154,11 @@ function App() {
               <h1 className="text-4xl font-black text-on-surface tracking-tight mb-2">RFPilot</h1>
               <p className="text-sm text-on-surface-variant max-w-2xl">RFP 문서에서 핵심 요구조건·대상기관·예산·제출방식을 빠르게 찾아드립니다. 궁금한 내용을 물어보세요.</p>
             </div>
-            <div className="flex gap-2">
-              <button className="p-2.5 text-on-surface-variant hover:bg-surface-container rounded-xl transition-all border border-transparent hover:border-outline-variant">
-                <span className="material-symbols-outlined">notifications</span>
-              </button>
-              <button className="p-2.5 text-on-surface-variant hover:bg-surface-container rounded-xl transition-all border border-transparent hover:border-outline-variant">
-                <span className="material-symbols-outlined">more_vert</span>
-              </button>
-            </div>
           </div>
           <nav className="flex border-b border-outline-variant/30 gap-10">
             <button className="pb-4 active-tab-indicator text-primary font-bold text-sm flex items-center gap-2">
               <span className="material-symbols-outlined text-sm">chat_bubble</span>
               Chat Terminal
-            </button>
-            <button className="pb-4 text-on-surface-variant hover:text-on-surface transition-colors font-medium text-sm flex items-center gap-2">
-              <span className="material-symbols-outlined text-sm">lab_research</span>
-              Deep Analytics
-            </button>
-            <button className="pb-4 text-on-surface-variant hover:text-on-surface transition-colors font-medium text-sm flex items-center gap-2">
-              <span className="material-symbols-outlined text-sm">folder_managed</span>
-              Knowledge Base
             </button>
           </nav>
         </header>
