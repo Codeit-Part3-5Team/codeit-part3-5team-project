@@ -26,7 +26,8 @@ from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
 from rapidfuzz import fuzz, process
 
-from embedder_hf import get_cached_embeddings
+from embedder import get_cached_embeddings
+from reranker import rerank
 
 # ── 설정 ──────────────────────────────────────────────────────────────────────
 # 모든 설정값은 config.yaml(팀 공용) + .env(개인/비밀)에서 옴 → config.py가 통합 제공.
@@ -334,7 +335,6 @@ def get_retriever(
 
     # Reranking (cross-encoder)
     if use_rerank and candidates:
-        from reranker import rerank
         top_n = candidates[:rerank_top_n]
         candidates = rerank(query, top_n, top_k=k)
     else:
