@@ -1,9 +1,9 @@
 ---
-# 🤖 2026-Agentic-RAG-Project: RFP 문서 요약 & 질문/답변 챗봇
+# 2026-Agentic-RAG-Project: RFP 문서 요약 & 질문/답변 챗봇
 
-AI 엔지니어 10기 중급 팀 프로젝트 — 경구약제 이미지에서 알약의 **클래스(약품명)** 와 **바운딩 박스**를 검출하는 Object Detection 태스크입니다.
+AI 엔지니어 10기 중급 팀 프로젝트 — 가상 B2G 입찰지원 스타트업 **'입찰메이트(RFPilot)'** 의 사내 RAG 시스템입니다. 공공조달 RFP 문서(HWP 96 / PDF 4, 총 100건)에 대해 컨설턴트가 자연어로 질의하면, 검색·생성·의무항목 추출을 결합해 답변과 준수 체크리스트를 제공합니다.
 
-> **기간**: 2026-06-17 ~ 07-08 (3주)  
+> **기간**: 2026-06-17 ~ 07-08 (3주)
 > **결과물**: 프로젝트 완료 보고서 + GitHub repo 제출
 
 ---
@@ -16,20 +16,18 @@ AI 엔지니어 10기 중급 팀 프로젝트 — 경구약제 이미지에서 �
 | 도혁 | DE (Data Engineer) | 문서 청킹 전략 설계 및 검증, 라우트 C 기능 구현 |
 | 아인 | DE (Data Engineer) | 문서별 메타데이터 처리, 골든 데이터셋 구축 |
 | 재헌 | RE (Retrieval Engineer) | 임베딩 생성, vector DB 구축, retrieval 기법 고도화 |
-| 수민 | SD (Service Developer) | 모델 응답 고도화(정확도, 포맷, 길이, 톤 등), 챗봇 서비스 개발 |
+| 수민 | SD (Service Developer) | 모델 응답 고도화(정확도, 포맷, 길이, 톤 등), 챗봇 서비스 개발|
 
 ---
 
-## 팀 보고서 📊
+## 팀 보고서
 
 > **보고서 제출 예정**
 <a href="https://github.com/Codeit-Part3-5Team/codeit-part3-5team-project">바로 가기</a>
 
-<!-- <a href="https://Codeit-Part2-2Team.github.io/codeit-part2-2team-project/reports/%EA%B2%BD%EA%B5%AC%EC%95%BD%EC%A0%9C_%EB%B3%B4%EA%B3%A0%EC%84%9C_2%ED%8C%80.pdf">바로 가기</a> -->
-
 ---
 
-## 협업일지 및 팀 일간 보고서 📄
+## 협업일지 및 팀 일간 보고서
 
 <a href="https://github.com/orgs/Codeit-Part3-5Team/discussions">바로 가기</a>
 
@@ -39,23 +37,23 @@ AI 엔지니어 10기 중급 팀 프로젝트 — 경구약제 이미지에서 �
 
 ```
               [사용자 질문]
-                   ↓
+                   |
       [Agentic 파이프라인 (바깥 껍데기)]
-                   ↓
+                   |
              Node: 질문 분석
-	               ↓
-        ┌─────────────────────┐
-        │                     │
-        ↓                     ↓
+                   |
+        +---------------------+
+        |                     |
+        v                     v
    Node: RAG 검색         Node: 라우트 C
    *하이브리드 구조*       Compliance Validator 도구
    "Naive RAG"           - 필수/반드시 키워드 검색(도구 특화)
    + "Agentic RAG"       - LLM 체크리스트 생성
-        │                     │
-        └─────────────────────┘
-                   ↓
+        |                     |
+        +---------------------+
+                   |
              Node: 답변 생성
-                   ↓
+                   |
                [최종 답변]
 ```
 
@@ -64,13 +62,13 @@ AI 엔지니어 10기 중급 팀 프로젝트 — 경구약제 이미지에서 �
 ## 프로젝트 구조
 
 ```
-rfp-chatbot-team5/
-├── data/                 # 데이터 ⚠️ .gitignore (NDA)
+codeit-part3-5team-project/
+├── data/                 # 데이터 (.gitignore, NDA)
 │   ├── raw/              # 원본 HWP, PDF
 │   ├── metadata/         # data_list.csv
 │   └── processed/        # 가공 데이터 (청크 JSON 등)
 |
-├── backend/    ← FastAPI (웹/앱 공통)
+├── backend/    # FastAPI (웹/앱 공통)
 |   |
 │   ├── evaluation/   # 생성/검색 평가
 |   |
@@ -86,7 +84,7 @@ rfp-chatbot-team5/
 |
 ├── evaluation/  # 데이터 평가
 |
-├── frontend/    # React 웹 프론트엔트
+├── frontend/    # React 웹 프론트엔드
 |
 ├── utils/       # 공통 유틸리티
 |
@@ -125,12 +123,14 @@ pip install -e .
 
 ## 재현 방법
 
+> 주의: 원본 RFP·골든셋·캐시 등 NDA 데이터는 리포에 포함되지 않습니다(.gitignore). 드라이브(Data Team)에서 별도 수령해 `data/` 하위에 배치한 뒤 실행하세요.
+
 ### 통합 실행
 
 ```bash
 # 추후 작성 예정
 
-# 데이터 
+# 데이터
 
 # 검색
 
@@ -143,8 +143,36 @@ pip install -e .
 ### 데이터 단독 실행
 
 ```bash
-# 추후 작성 예정
+# 1) 원본 재파싱 (HWP/PDF 100건 → canonical 본문)
+python data_processing/build_parsed_v2.py
 
+# 2) PII 마스킹 검증 (3단계 누출 검사, PASS/FAIL 판정)
+python evaluation/scan_3stage.py
+
+# 3) 마스킹 매니페스트 생성 (검증 결과 증명)
+python evaluation/build_manifest.py
+
+# 4) 청킹 (표 추출 v2 + tiktoken 기반)
+python data_processing/build_chunks.py
+
+# 5) 청크 품질 게이트 (중복/과세분화/PUA/토큰)
+python evaluation/check_chunks.py
+
+# 6) 골든셋 빌드 (검색·생성 평가용)
+python evaluation/build_golden_dataset_v3.py
+
+# 7) 라우트 C 의무항목 추출 채점 (V5 blind gold, 8문서 전수)
+#    주의: gold(v5_gold_questions.json)는 NDA — 드라이브에서 수령 후 실행
+python evaluation/run_v5_scoring.py --snapshot
+#    스모크(단일 문서): python evaluation/run_v5_scoring.py --doc=DOC_061
+
+# (참고) 데이터/추출기 단위 테스트
+python -m pytest evaluation/test_masking.py -q          # 마스킹 회귀 14건
+python evaluation/test_verify_evidence.py                # 근거 검증
+python evaluation/test_dedupe.py                         # 중복 제거
+python evaluation/test_sentinels.py                      # 센티넬
+python evaluation/test_completeness_gate.py              # 완전성 게이트
+python evaluation/test_compliance_extractor.py           # 추출기 통합
 ```
 
 ### 검색 단독 실행
@@ -208,8 +236,9 @@ RFP 문서 내 담당자 정보는 공공 조달 절차의 공식 문의처(Poin
 | `scan_3stage.py` | parsed→masked→final 3단계 PII 누출 검증 |
 | `test_masking.py` | 마스킹 회귀 테스트 (pytest 14개) |
 | `build_manifest.py` | 마스킹 검증 매니페스트 생성 |
-| `validate_golden.py` | 골든셋 라벨 정합성 검증 |
+| `build_golden_dataset_v3.py` | 골든셋 라벨 정합성 검증·빌드 |
 | `check_chunks.py` | 청크 품질 게이트 (중복/과세분화/PUA/토큰) |
+| `run_v5_scoring.py` | 라우트 C 의무항목 추출 채점 (V5 blind gold) |
 
 **한계:** 정규식 기반 탐지로 자연어 PII(예: "공일공에 일이삼사")·이미지 내 텍스트(OCR 미적용)는 범위 밖이며, 담당자 인명의 정확한 노출 카운트는 NER 도입 시에만 가능합니다.
 
@@ -217,6 +246,6 @@ RFP 문서 내 담당자 정보는 공공 조달 절차의 공식 문의처(Poin
 
 ## 라이선스
 
-본 프로젝트는 [gpt-5-mini](https://developers.openai.com/api/docs/models/gpt-5-mini) OpenAI API 사용합니다.
+본 프로젝트는 [gpt-5-mini](https://developers.openai.com/api/docs/models/gpt-5-mini) OpenAI API를 사용합니다.
 
 ---
