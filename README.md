@@ -163,6 +163,7 @@ python evaluation/build_golden_dataset_v3.py
 
 # 7) 라우트 C 의무항목 추출 채점 (V5 blind gold, 8문서 전수)
 #    주의: gold(v5_gold_questions.json)는 NDA — 드라이브에서 수령 후 실행
+#    V5 정식 채점 결과: macro Coverage 0.886 / Precision 0.286 / Review burden 9.7% (8문서 전수)
 python evaluation/run_v5_scoring.py --snapshot
 #    스모크(단일 문서): python evaluation/run_v5_scoring.py --doc=DOC_061
 
@@ -196,6 +197,62 @@ python evaluation/test_compliance_extractor.py           # 추출기 통합
 
 ```
 ---
+
+---
+
+## 데이터 배치 (드라이브 → 로컬)
+
+NDA 데이터는 리포에 포함되지 않습니다(.gitignore). 드라이브(Data Team)에서 받아 아래 경로에 배치한 뒤 재현 명령어를 실행하세요.
+
+| 드라이브 폴더 | 로컬 경로 | 용도 |
+|--------------|-----------|------|
+| 원본 데이터 | `data/raw/` | HWP/PDF 원본 100건 |
+| 파싱본문 | `data/processed/` | canonical 본문 (parsed_documents_v2.json) |
+| 마스킹본 | `data/processed/` | PII 마스킹 적용본 (masked_documents_v3.json) |
+| 청크 | `data/processed/` | 청크 JSON (chunks_v1.json) |
+| 골든셋 | `data/processed/` | 라벨 (v5_gold_labels.json 등) |
+| 추출캐시 | `data/eval_cache/extractions/` | 문서별 추출 결과 |
+| 평가결과 | `evaluation/reports/` | 채점 스냅샷 |
+| faiss_index | `data/faiss_index/` | 검색 인덱스 (검색팀) |
+
+가공 산출물(파싱본/마스킹본/청크/골든셋)은 드라이브에 있으므로, 처음부터 재생성하지 않고 받아서 배치하면 바로 다음 단계를 실행할 수 있습니다.
+
+---
+
+## 실행 순서 (의존성)
+
+```
+파싱(build_parsed_v2)
+   → 마스킹본(masked_documents_v3, 드라이브 수령)
+      → 마스킹 검증(scan_3stage) / 매니페스트(build_manifest)
+      → 청킹(build_chunks) → 청크 게이트(check_chunks)
+         → 골든셋(build_golden_dataset_v3)
+            → 라우트 C 채점(run_v5_scoring)  ← gold 필요
+```
+
+- 청킹(build_chunks)은 마스킹본(masked_documents_v3.json)을 입력으로 읽습니다. 드라이브에서 받아 `data/processed/`에 두면 됩니다.
+- 라우트 C 채점은 청크 + gold(v5_gold_questions.json)가 필요합니다. gold는 `make_v5_loader.py`로 생성하거나 드라이브에서 수령합니다.
+
+---
+
+## API 키 / 비용 주의
+
+- 일부 스크립트는 OpenAI API를 사용합니다: `run_v5_scoring.py`(matcher), `build_golden_dataset_v3.py`(평가), 추출기.
+- 실행 전 `.env`에 `OPENAI_API_KEY`가 필요합니다(BOM 없이 UTF-8, gitignore 대상).
+- 팀 공용 한도($20)를 공유합니다. 대규모 채점·재추출은 잔여 예산을 확인하고 실행하세요.
+- 캐시가 있으면 재호출이 0입니다. 불필요한 `--force` 재추출은 피하세요(8문서 전체 재추출 약 $2.6).
+
+---
+
+## 트러블슈팅
+
+| 증상 | 원인 | 해결 |
+|------|------|------|
+| 한글 파일이 깨진 채 저장됨 | PowerShell Get-Content/Set-Content가 CP949로 처리 | Python io.open(encoding="utf-8")로 읽고 쓰기 |
+| 콘솔에서 한글·기호가 깨져 보임 | 콘솔 출력 인코딩이 CP949 | PYTHONIOENCODING=utf-8 설정 후 실행 |
+| build_chunks 실행 시 입력 파일 없음 | 마스킹본이 data/processed/에 없음 | 드라이브에서 masked_documents_v3.json 수령 후 배치 |
+| run_v5_scoring.py 실행 시 파일 없음 에러 | gold(v5_gold_questions.json)가 없음 | make_v5_loader.py로 생성하거나 드라이브 수령 |
+| 채점이 예상보다 느리고 비용이 큼 | 캐시 미스로 matcher 신규 호출 | 캐시 배치 확인. 캐시 히트 시 재호출 0 |
 
 ## 데이터 처리 정책
 
